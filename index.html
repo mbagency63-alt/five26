@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="fr" data-look="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101113">
+<link rel="icon" href="data:,">
+<title>FIVE26</title>
+<link rel="preload" href="fonts/archivo-wdth.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/archivo-wdth-italic.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<header class="top" id="top">
+  <button class="wm" data-act="nav" data-v="five" aria-label="FIVE26, accueil"><b>FIVE</b><i>26</i></button>
+  <span class="sync" id="sync" role="status"></span>
+  <button class="me" id="me" data-act="nav" data-v="moi" aria-label="Mon profil"></button>
+</header>
+<main id="main"><section class="boot"><div class="spin"></div><p class="mute">Ouverture du vestiaire…</p></section></main>
+<nav class="tabs" id="tabs" aria-label="Navigation principale">
+  <button data-act="nav" data-v="five"><span class="pill"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="m12 7.5 3.6 2.6-1.4 4.3H9.8L8.4 10.1z"/></svg></span>FIVE</button>
+  <button data-act="nav" data-v="moi"><span class="pill"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M6 3h9l3 3v15H6z"/><circle cx="12" cy="10.5" r="2.6"/><path d="M8.5 17.5c.6-1.9 1.9-2.9 3.5-2.9s2.9 1 3.5 2.9"/></svg></span>MOI</button>
+  <button data-act="nav" data-v="team"><span class="pill"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 18.5 6 8l4 4 2-6 2 6 4-4 2 10.5z"/><path d="M4 21h16"/></svg></span>TEAM</button>
+</nav>
+<div id="sheet" hidden></div>
+<div id="stage" hidden role="dialog" aria-modal="true" aria-label="Résultats du match"></div>
+<div id="toast" role="status" aria-live="polite"></div>
+<label id="hx" aria-hidden="true"><input type="checkbox" switch tabindex="-1"></label>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
