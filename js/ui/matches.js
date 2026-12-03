@@ -121,21 +121,26 @@ export function noteRow(c, v, id, o = {}) {
   <div class="scale" role="radiogroup" aria-label="Note générale de ${esc(c.name(id))}">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(k => { const on = n === k, near = isNoted(n) && !Number.isInteger(n) && r10(n) === k; return `<button role="radio" aria-checked="${on}" class="${on ? 'on' : near ? 'near' : ''}" style="--c:${scaleColor(k)};--t:${scaleText(k)}" data-act="note" data-id="${esc(id)}" data-n="${k}">${k}</button>`; }).join('')}</div>
   <div class="det" id="dt-${esc(id)}"><div class="det-in">${STATS.map(s => `<div class="drow"><span>${esc(STAT_LABEL[s])}</span><div class="dsc" role="radiogroup" aria-label="${esc(STAT_LABEL[s])} de ${esc(c.name(id))}">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(k => `<button role="radio" aria-checked="${d[s] === k}" class="${d[s] === k ? 'on' : ''}" style="--c:${scaleColor(k)};--t:${scaleText(k)}" data-act="dnote" data-id="${esc(id)}" data-s="${s}" data-n="${k}"${open ? '' : ' tabindex="-1"'}>${k}</button>`).join('')}</div></div>`).join('')}${sug}</div></div></div>`;
 }
-export const voteSeg = (m, v) => m.participants.map(id => `<i class="${isNoted(v.notes[id]) ? 'on' : ''}"></i>`).join('');
+export function voteOrder(m, voter) {
+  const side = sideOf(m, voter), other = side === 'A' ? 'B' : 'A';
+  return [...m.teams[side].filter(id => id !== voter), ...m.teams[other], voter];
+}
+export const voteSeg = (m, v) => voteOrder(m, v.voter).map((id, k) => `<button class="${isNoted(v.notes[id]) ? 'on' : ''}${k === (v.i || 0) && v.step === 'notes' ? ' cur' : ''}" data-act="vote-go" data-n="${k}" aria-label="Joueur ${k + 1}"></button>`).join('');
 function voteFlow(c, m) {
   const v = c.ui.vote, side = sideOf(m, v.voter), other = side === 'A' ? 'B' : 'A';
-  const mates = m.teams[side].filter(id => id !== v.voter), opp = m.teams[other];
   const done = m.participants.filter(id => isNoted(v.notes[id])).length, all = m.participants.length;
   const bar = back => `<div class="vbar"><button class="icb" data-act="${back ? 'vote-step' : 'vote-cancel'}" data-k="notes" aria-label="${back ? 'Revenir aux notes' : 'Fermer'}">${icon(back ? 'back' : 'close')}</button><div class="vseg" id="vseg">${voteSeg(m, v)}</div><span class="vcount" id="vcount">${done}/${all}</span></div>`;
   if (v.step === 'notes') {
-    return `<section class="vote">${bar(false)}${v.voter !== c.me ? `<p class="eyebrow">Bulletin de ${esc(c.name(v.voter))} · démo admin</p>` : ''}<h1 class="t1">Note le match</h1><p class="sub">Un toucher par joueur, de 1 à 10. Envie d’être précis ? Touche <b class="plus">+</b> pour noter attaque, défense, technique, collectif et physique.</p>
-    <h2 class="vg">Tes coéquipiers · ${TEAM[side]}</h2>${mates.map(id => noteRow(c, v, id)).join('')}
-    <h2 class="vg">Tes adversaires · ${TEAM[other]}</h2>${opp.map(id => noteRow(c, v, id)).join('')}
-    <h2 class="vg">Toi</h2>${noteRow(c, v, v.voter)}</section>
-    <div class="vdock${done === all ? ' show' : ''}" id="vdock"><button class="btn volt" data-act="vote-step" data-k="extra">C’est noté · continuer</button></div>`;
+    const order = voteOrder(m, v.voter), i = Math.min(v.i || 0, order.length - 1), id = order[i];
+    const grp = id === v.voter ? 'Toi' : sideOf(m, id) === side ? `Coéquipier · ${TEAM[side]}` : `Adversaire · ${TEAM[other]}`;
+    return `<section class="vote vcard-wrap">${bar(false)}${v.voter !== c.me ? `<p class="eyebrow">Bulletin de ${esc(c.name(v.voter))} · démo admin</p>` : ''}
+    <div class="vcard" id="vcard" data-k="${i}"><p class="eyebrow">${esc(grp)} · ${i + 1}/${order.length}</p>
+    <div class="vc-av">${av(c.pl(id), 'xl')}</div><h1 class="t1">${esc(c.name(id))}</h1>
+    ${noteRow(c, v, id)}</div>
+    <div class="vnav"><button class="btn chalk" data-act="vote-go" data-n="${i - 1}" ${i === 0 ? 'disabled' : ''}>${icon('back')}Précédent</button>
+    ${done === all ? `<button class="btn volt" data-act="vote-step" data-k="extra">Terminer</button>` : `<button class="btn chalk" data-act="vote-go" data-n="${i + 1}" ${i === order.length - 1 ? 'disabled' : ''}>Suivant${icon('arrow')}</button>`}</div></section>`;
   }
   const others = m.participants.filter(id => id !== v.voter);
-  const nObs = Object.values(v.obs).reduce((s, o) => s + Object.keys(o).length, 0);
   return `<section class="vote">${bar(true)}<h1 class="t1">Dernière touche</h1>
   <button class="recap" data-act="vote-step" data-k="notes"><span>Tes 10 notes</span><span class="rcn">${m.participants.map(id => `<i class="${Number.isInteger(v.notes[id]) ? '' : 'dec'}" style="background:${scaleColor(r10(v.notes[id]))};color:${scaleText(r10(v.notes[id]))}">${fN(v.notes[id])}${v.det && v.det[id] && Object.keys(v.det[id]).length ? '<b></b>' : ''}</i>`).join('')}</span><small>Modifier</small></button>
   ${m.watch && m.goalsFix && Number.isInteger(m.goalsFix[v.voter])
@@ -143,10 +148,8 @@ function voteFlow(c, m) {
     : `<div class="panel"><div class="ph" style="margin:0"><h3>Mes buts</h3><div class="step"><button data-act="vote-goals" data-d="-1" aria-label="Un but de moins">−</button><b>${v.goals}</b><button data-act="vote-goals" data-d="1" aria-label="Un but de plus">+</button></div></div></div>`}
   <div class="panel"><h3>Le Croqueur du soir <span class="mute" style="font-weight:500">· facultatif</span></h3><p class="hint">Celui qui a vendangé le plus d’occasions.</p>
   <div class="pick">${others.map(id => `<button class="pchip${v.croqueur === id ? ' on' : ''}" data-act="croq" data-id="${esc(v.croqueur === id ? '' : id)}">${av(c.pl(id), 'sm')}<span>${esc(c.name(id))}</span></button>`).join('')}</div></div>
-  <details class="panel" id="obsbox"${v.obsOpen ? ' open' : ''}><summary>Un mot, des observations <span class="mute" style="font-weight:500">${nObs ? `· ${nObs}` : '· facultatif'}</span></summary>
-  <textarea id="vcom" rows="2" maxlength="400" placeholder="Le tournant du match, une vanne… (anonyme)">${esc(v.comment)}</textarea>
-  <p class="hint">Points forts (+) ou faibles (−) : ils font bouger ATT, DEF, TEC, COL et PHY. Une catégorie déjà notée en détail ignore son observation.</p>
-  ${m.participants.map(id => `<div class="orow"><span>${esc(c.name(id))}</span><div>${STATS.map(s => { const x = (v.obs[id] || {})[s] || 0; return `<button class="oc${x > 0 ? ' pos' : x < 0 ? ' neg' : ''}" data-act="obs" data-id="${esc(id)}" data-s="${s}" aria-label="${STAT_LABEL[s]} de ${esc(c.name(id))}">${x > 0 ? '+' : x < 0 ? '−' : ''}${s}</button>`; }).join('')}</div></div>`).join('')}</details></section>
+  <details class="panel" id="obsbox"${v.obsOpen ? ' open' : ''}><summary>Un mot sur le match <span class="mute" style="font-weight:500">· facultatif, anonyme</span></summary>
+  <textarea id="vcom" rows="2" maxlength="400" placeholder="Le tournant du match, une vanne…">${esc(v.comment)}</textarea></details>
   <div class="vdock show"><button class="btn volt" data-act="vote-submit">Envoyer mes notes</button></div>`;
 }
 function sentScreen(c, m) {

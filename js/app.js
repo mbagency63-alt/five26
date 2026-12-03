@@ -15,7 +15,7 @@ import { FUN, verdict } from './copy.js';
 import { renderPoster, SHARE_TITLES } from './ui/share.js';
 import { cardText, resultText, awardsText, gazetteText, rankText } from './texts.js';
 import { vHome } from './ui/home.js';
-import { vMatches, vMatch, sheetNewMatch, sheetEditMatch, voteSeg, noteRow, isNoted, detAvg } from './ui/matches.js';
+import { vMatches, vMatch, sheetNewMatch, sheetEditMatch, voteSeg, voteOrder, noteRow, isNoted, detAvg } from './ui/matches.js';
 import { vPlayer, vMe, sheetPlayer } from './ui/cards.js';
 import { rankState, fmtVal } from './ui/rank.js';
 import { vTeam } from './ui/team.js';
@@ -139,7 +139,7 @@ function startVote(mid, voter) {
   if (!m.participants.includes(voter)) return toast('Seuls les participants votent.');
   if ((S.votes[mid] || {})[voter]) return toast('Vote déjà enregistré pour ce joueur.');
   ui.view = 'five'; ui.match = mid; ui.fix = null;
-  ui.vote = { mid, voter, step: 'notes', notes: {}, det: {}, src: {}, open: {}, kept: {}, goals: (m.goalsFix && Number.isInteger(m.goalsFix[voter]) ? m.goalsFix[voter] : 0), croqueur: null, comment: '', obs: {}, obsOpen: false };
+  ui.vote = { mid, voter, step: 'notes', i: 0, notes: {}, det: {}, src: {}, open: {}, kept: {}, goals: (m.goalsFix && Number.isInteger(m.goalsFix[voter]) ? m.goalsFix[voter] : 0), croqueur: null, comment: '', obs: {}, obsOpen: false };
   go('five');
 }
 async function submitVote() {
@@ -216,11 +216,19 @@ function patchVote(id, n, src = 'manual') {
   swapRow(id);
   const { done, all } = voteProgress(m, v);
   haptic(done === all && !was ? 'success' : 'light');
-  if (!was && done < all && !v.open[id]) {
-    const rows = [...document.querySelectorAll('.vrow')], i = rows.findIndex(r => r.id === 'vr-' + id);
-    const next = rows.slice(i + 1).concat(rows.slice(0, i)).find(r => !r.classList.contains('done'));
-    if (next) setTimeout(() => next.scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'center' }), 160);
-  }
+  // Carte par carte : une note rapide passe au joueur suivant non noté ; le mode détaillé laisse la main.
+  if (!was && !v.open[id] && v.step === 'notes') {
+    const order = voteOrder(m, v.voter), i = order.indexOf(id);
+    const nx = order.slice(i + 1).concat(order.slice(0, i)).findIndex(x => !isNoted(v.notes[x]));
+    const target = nx < 0 ? null : (i + 1 + nx) % order.length;
+    setTimeout(() => { if (ui.vote !== v || v.i !== i) return; if (target == null) render(); else voteGo(target, 1); }, reduced() ? 0 : 260);
+  } else if (done === all && v.step === 'notes') render();
+}
+function voteGo(n, dir) {
+  const v = ui.vote; if (!v) return; const m = S.matches.find(x => x.id === v.mid); if (!m) return;
+  const order = voteOrder(m, v.voter); if (n < 0 || n >= order.length || n === v.i) return;
+  const d = dir || (n > v.i ? 1 : -1); v.i = n; haptic('light');
+  transition(() => { render(); window.scrollTo(0, 0); }, d > 0 ? 'fwd' : 'back');
 }
 
 /* ---------- FIVE REVEAL : lecture seule, rien n'est recalculé ---------- */
@@ -400,7 +408,10 @@ document.addEventListener('click', async e => {
       ui.confirm = null; transition(() => { navAnim = true; render(); window.scrollTo(0, 0); }, 'back'); break;
     case 'join': { const mm = S.matches.find(x => x.id === id); if (!mm || mm.status !== 'planned') return; const me = meId(), i = mm.participants.indexOf(me);
       if (i >= 0) { mm.participants.splice(i, 1); mm.teams.A = mm.teams.A.filter(x => x !== me); mm.teams.B = mm.teams.B.filter(x => x !== me); commit(`${name(me)} se désinscrit du ${mm.date}`); toast('Désinscrit. On te garde une place la prochaine fois.'); }
-      else if (mm.participants.length < 10) { mm.participants.push(me); haptic('success'); commit(`${name(me)} s’inscrit au ${mm.date}`); toast(mm.participants.length === 10 ? 'Tu complètes le 5 !' : 'Tu es dans le groupe.'); } break; }
+      else if (mm.participants.length < 10) { mm.participants.push(me); mm.out = (mm.out || []).filter(x => x !== me); haptic('success'); commit(`${name(me)} s’inscrit au ${mm.date}`); toast(mm.participants.length === 10 ? 'Tu complètes le 5 !' : 'Tu es dans le groupe.'); } break; }
+    case 'decline': { const mm = S.matches.find(x => x.id === id); if (!mm || mm.status !== 'planned') return; const me = meId();
+      mm.participants = mm.participants.filter(x => x !== me); mm.teams.A = mm.teams.A.filter(x => x !== me); mm.teams.B = mm.teams.B.filter(x => x !== me);
+      mm.out = [...new Set([...(mm.out || []), me])]; haptic('light'); commit(`${name(me)} n’est pas dispo le ${mm.date}`); toast('Noté. On te garde pour la prochaine.'); break; }
     case 'pick': { if (!m || m.status !== 'planned') return; if (!isAdmin() && id !== meId()) return toast('Seul un admin peut inscrire les autres joueurs.');
       const i = m.participants.indexOf(id);
       if (i >= 0) { m.participants.splice(i, 1); m.teams.A = m.teams.A.filter(x => x !== id); m.teams.B = m.teams.B.filter(x => x !== id); }
@@ -426,6 +437,7 @@ document.addEventListener('click', async e => {
     case 'vote-step': { const v = ui.vote; if (!v) return; const mm = S.matches.find(x => x.id === v.mid);
       if (k !== 'notes' && !mm.participants.every(x => isNoted(v.notes[x]))) return toast(`Donne une note générale aux ${mm.participants.length} joueurs pour continuer.`);
       v.step = k; haptic('light'); transition(() => { render(); window.scrollTo(0, 0); }, k === 'notes' ? 'back' : 'fwd'); break; }
+    case 'vote-go': voteGo(Number(t.dataset.n)); break;
     case 'vote-goals': if (ui.vote) { ui.vote.goals = clamp(ui.vote.goals + Number(t.dataset.d), 0, 20); haptic('light'); render(); } break;
     case 'croq': if (ui.vote) { ui.vote.croqueur = id || null; haptic('light'); render(); } break;
     case 'obs': { const v = ui.vote; if (!v) return; const s = t.dataset.s, o = v.obs[id] = v.obs[id] || {}; const x = o[s] || 0; const n = x === 0 ? 1 : x === 1 ? -1 : 0; if (n) o[s] = n; else delete o[s]; v.obsOpen = true; render(); break; }

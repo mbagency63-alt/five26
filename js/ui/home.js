@@ -4,6 +4,7 @@ import { esc, f1, signed, fmtDate, parseD } from '../util.js';
 import { rankOf, playerSummary, ranking } from '../stats.js';
 import { verdict, homeTitle, ordinal, personalFacts } from '../copy.js';
 import { icon, av, card, cardBack, shareBtn } from './kit.js';
+import { teamGap } from '../teams.js';
 
 const MONTHS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
 const DAYS = ['Dimanche', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi'];
@@ -34,6 +35,18 @@ export function homeContext(c) {
   const next = ms.find(m => m.status === 'planned' && m.date >= c.today);
   if (next) return { kind: 'prematch', m: next };
   return { kind: 'idle' };
+}
+
+const STEPS = ['Dispo', 'Compo', 'Match', 'Notes', 'Verdict'];
+export function stageOf(c, ctx) {
+  if (ctx.kind === 'vote' || ctx.kind === 'waiting') return 3;
+  if (ctx.kind === 'reveal') return 4;
+  if (ctx.kind === 'prematch') { const m = ctx.m; return m.teams.A.length === 5 && m.teams.B.length === 5 ? (m.date <= c.today ? 2 : 1) : 0; }
+  return -1;
+}
+function frise(i) {
+  if (i < 0) return '';
+  return `<ol class="frise" aria-label="Étape ${i + 1} sur 5 : ${STEPS[i]}">${STEPS.map((l, k) => `<li class="${k < i ? 'ok' : k === i ? 'on' : ''}"${k === i ? ' aria-current="step"' : ''}><i></i><span>${l}</span></li>`).join('')}</ol>`;
 }
 
 function myAward(c) {
@@ -71,13 +84,27 @@ export function vHome(c) {
     <div class="hx-row"><span class="ring" style="--p:${Math.round(n / all * 100)}"><b>${n}/${all}</b></span><span class="mute">Les résultats tombent dès le dernier vote. Relance ceux qui traînent.</span></div>
     <button class="btn chalk wide" data-act="match" data-id="${esc(m.id)}">Voir qui a voté</button>`;
   } else if (ctx.kind === 'prematch') {
-    const m = ctx.m, d = parseD(m.date), inn = m.participants.includes(c.me), n = m.participants.length;
-    const side = m.teams.A.includes(c.me) ? 'A' : m.teams.B.includes(c.me) ? 'B' : null;
-    hero = `<p class="eyebrow">Prochain match</p>
-    <div class="hx-date"><span class="big-n">${d.getDate()}</span><div><b>${DAYS[d.getDay()]}</b><span>${MONTHS[d.getMonth()]} · ${esc(m.time || '')}</span></div></div>
-    <h1 class="mega">${side ? `Tu joues avec les ${TEAM[side]}` : esc(inn ? 'Tu es dans le 5' : homeTitle('prematch', m.id))}</h1>
-    <div class="hx-row"><span class="stack">${(side ? m.teams[side] : m.participants).slice(0, 7).map(id => av(c.pl(id), 'sm')).join('')}</span><span class="mute">${side ? 'Ton équipe' : `${n}/10 inscrits`}</span></div>
-    ${inn ? `<button class="btn ghost wide" data-act="join" data-id="${esc(m.id)}">${icon('check')}Inscrit · me désinscrire</button>` : `<button class="cta" data-act="join" data-id="${esc(m.id)}" ${n >= 10 ? 'disabled' : ''}><span><b>${n >= 10 ? 'Complet' : 'Je suis dispo'}</b><small>${esc(m.place)}</small></span><span class="go">${icon('check')}</span></button>`}`;
+    const m = ctx.m, d = parseD(m.date), inn = m.participants.includes(c.me), out = (m.out || []).includes(c.me), n = m.participants.length;
+    const side = m.teams.A.includes(c.me) ? 'A' : m.teams.B.includes(c.me) ? 'B' : null, st = stageOf(c, ctx);
+    const date = `<div class="hx-date"><span class="big-n">${d.getDate()}</span><div><b>${st === 2 ? 'Ce soir' : DAYS[d.getDay()]}</b><span>${MONTHS[d.getMonth()]} · ${esc(m.time || '')} · ${esc(m.place)}</span></div></div>`;
+    if (st === 0) {
+      hero = `<p class="eyebrow">Convocation</p>${date}
+      <h1 class="mega">${inn ? 'Tu es dans le 5' : out ? 'Pas cette fois' : esc(homeTitle('prematch', m.id))}</h1>
+      <div class="hx-row"><span class="stack">${m.participants.slice(0, 7).map(id => av(c.pl(id), 'sm')).join('')}</span><span class="mute"><b class="hx-n">${n}</b>/10 dispo${10 - n > 0 ? ` · il manque ${10 - n}` : ' · complet'}</span></div>
+      ${inn ? `<button class="btn ghost wide" data-act="join" data-id="${esc(m.id)}">${icon('check')}J’y suis · me désinscrire</button>`
+        : `<div class="hx-duo"><button class="cta" data-act="join" data-id="${esc(m.id)}" ${n >= 10 ? 'disabled' : ''}><span><b>${n >= 10 ? 'Complet' : 'Je viens'}</b><small>${out ? 'Tu peux changer d’avis' : 'Un toucher et c’est noté'}</small></span><span class="go">${icon('check')}</span></button>
+        ${out ? '' : `<button class="btn chalk" data-act="decline" data-id="${esc(m.id)}">Pas cette fois</button>`}</div>`}
+      ${c.admin && n === 10 ? `<button class="btn volt wide" data-act="match" data-id="${esc(m.id)}">Faire les équipes</button>` : ''}`;
+    } else {
+      const g = teamGap(m.teams, id => (c.D.players[id] || { ovr: 65 }).ovr), bal = Math.round(Math.min(g.A, g.B) / Math.max(g.A, g.B, 1) * 100);
+      const col = t => `<div class="hx-team${side === t ? ' me' : ''}"><span class="eyebrow">${TEAM[t]} · ${Math.round(g[t])}</span><span class="stack">${m.teams[t].map(id => av(c.pl(id), 'sm')).join('')}</span></div>`;
+      hero = `<p class="eyebrow">${st === 2 ? 'Jour de match' : 'La compo est tombée'}</p>${date}
+      <h1 class="mega">${side ? `Tu joues avec les ${TEAM[side]}` : 'Les équipes sont faites'}</h1>
+      <div class="hx-teams">${col('A')}<b class="hx-bal" title="Équilibre des équipes">${bal}%<small>équilibre</small></b>${col('B')}</div>
+      ${st === 2 ? `<p class="watch-b">${icon('watch')}<span>Les buts se comptent à la montre. Pas besoin de téléphone sur le terrain.</span></p>` : ''}
+      ${c.admin ? `<button class="cta" data-act="match" data-id="${esc(m.id)}"><span><b>${st === 2 ? 'Saisir le score' : 'Ajuster la compo'}</b><small>${st === 2 ? 'Puis la notation s’ouvre pour tous' : 'Équilibrer, relancer, échanger'}</small></span><span class="go">${icon('arrow')}</span></button>`
+        : `<button class="btn chalk wide" data-act="match" data-id="${esc(m.id)}">Voir le match</button>`}`;
+    }
   }
   if (!hero) {
     const s = playerSummary(D, c.me), rk = rankOf(D, S, c.me), aw = myAward(c);
@@ -100,7 +127,7 @@ export function vHome(c) {
   const rk = ranking(D, S, 'ovr', 'all', c.today).rows, i = rk.findIndex(r => r.id === c.me);
   if (i >= 0 && rk.length > 1) {
     const o = rk[i > 0 ? i - 1 : 1], gap = Math.abs(o.val - rk[i].val);
-    rows.push(`<button class="fd" data-act="cmp-with" data-id="${esc(c.me)}" data-o="${esc(o.id)}"><span class="eyebrow">Duel</span><b>${i > 0 ? `${esc(c.name(o.id))} est à ${f1(gap)} point${gap >= 2 ? 's' : ''} devant toi` : `Tu as ${f1(gap)} point${gap >= 2 ? 's' : ''} d’avance sur ${esc(c.name(o.id))}`}</b>${icon('arrow')}</button>`);
+    rows.push(`<button class="fd" data-act="cmp-with" data-id="${esc(c.me)}" data-o="${esc(o.id)}"><span class="eyebrow">Ta place · ${ordinal(i + 1)} sur ${rk.length} · duel</span><b>${i > 0 ? `${esc(c.name(o.id))} est à ${f1(gap)} point${gap >= 2 ? 's' : ''} devant toi` : `Tu as ${f1(gap)} point${gap >= 2 ? 's' : ''} d’avance sur ${esc(c.name(o.id))}`}</b>${icon('arrow')}</button>`);
   }
   if (last && rows.length < 3) {
     const com = Object.values(S.votes[last.id] || {}).map(v => v.comment).filter(Boolean)[0];
@@ -110,6 +137,6 @@ export function vHome(c) {
     const facts = personalFacts(D, c.me, last.id);
     if (facts.length && rows.length < 4) rows.splice(1, 0, `<button class="fd" data-act="reveal" data-id="${esc(last.id)}"><span class="eyebrow">Ton dernier match</span><b>${esc(facts[0])}</b>${icon('arrow')}</button>`);
   }
-  return `<section class="hx hx-${ctx.kind}">${hero}</section><section class="feed stg">${rows.slice(0, 3).map((r, k) => r.replace('class="fd"', `class="fd" style="--i:${k}"`)).join('')}</section>`;
+  return `<section class="hx hx-${ctx.kind}">${frise(stageOf(c, ctx))}${hero}</section><section class="feed stg">${rows.slice(0, 3).map((r, k) => r.replace('class="fd"', `class="fd" style="--i:${k}"`)).join('')}</section>`;
 }
 export { esc };
