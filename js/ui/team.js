@@ -46,10 +46,18 @@ export function vTeam(c) {
     <p class="pod-cap">${esc(r.def.l)} · ${per === 'all' ? 'saison' : '5 derniers matchs'}${cat === 'ovr' ? '' : ` · en ${esc(UNIT[cat] || '')}`}</p>` : '<p class="empty pod-empty">Personne pour l’instant. Le premier five lancera la course.</p>';
   const rows = rest.map((x, k) => `<button class="rrow${x.id === c.me ? ' me' : ''}" style="--i:${Math.min(k, 12)};view-transition-name:${vt(x.id)}" data-act="player" data-id="${esc(x.id)}"><span class="rk">${x.rank}</span>${av(c.pl(x.id), 'sm')}<span class="rn"><b>${esc(c.name(x.id))}<span class="tts">${tags(t, x.id)}</span></b><small>${esc(x.sub || `${x.w.mp} match${x.w.mp > 1 ? 's' : ''}`)}</small></span>${mv(x.delta)}<span class="rv">${esc(fmt(x.val))}</span></button>`).join('');
 
+  const mi = r.rows.findIndex(x => x.id === c.me), mine = r.rows[mi];
+  let place = '';
+  if (mine) {
+    const up = mi > 0 ? r.rows[mi - 1] : r.rows[1], gap = up ? Math.abs(up.val - mine.val) : 0;
+    place = `<div class="myplace"><span class="mp-rk">${mine.rank}<small>/${r.rows.length}</small></span><span class="mp-tx"><span class="eyebrow">Ta place · ${esc(r.def.l)}</span><b>${!up ? 'Seul en course' : mi > 0 ? `À ${esc(fmt(gap))} de ${esc(c.name(up.id))}` : `${esc(fmt(gap))} d’avance sur ${esc(c.name(up.id))}`}</b></span>
+    ${up ? `<button class="btn volt sm" data-act="cmp-with" data-id="${esc(c.me)}" data-o="${esc(up.id)}">Duel</button>` : ''}</div>`;
+  }
   return `<section class="view team">
   <div class="pg-h"><div><p class="eyebrow">${esc(S.club.name)} · ${D.order.length} five${D.order.length > 1 ? 's' : ''} joués</p><h1 class="t1">Team</h1></div><button class="icb" data-act="share" data-k="podium" data-id="" aria-label="Partager le podium">${icon('share')}</button></div>
   ${seg(cats, cat, 'rank-cat', 'tm-cats')}${seg(PERIODS, per, 'rank-filter', 'thin')}
   <div class="pod-band">${podium}</div>
+  ${place}
   ${rows ? `<div class="rkl stg">${rows}</div>` : ''}
   ${trophyRail(c, t)}
   ${gazette(c, t)}

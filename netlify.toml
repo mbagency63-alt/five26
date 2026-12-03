@@ -1,4 +1,8 @@
-# FIVE26 — site statique
+# FIVE26 — site statique (aucune compilation)
+[build]
+  publish = "."
+  command = "echo site statique"
+
 [[headers]]
   for = "/*"
   [headers.values]
