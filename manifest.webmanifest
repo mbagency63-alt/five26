@@ -1,0 +1,17 @@
+{
+  "name": "FIVE26",
+  "short_name": "FIVE26",
+  "description": "Le five entre potes, façon Ultimate Team.",
+  "lang": "fr",
+  "start_url": "./#five",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#101113",
+  "theme_color": "#101113",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon-512-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
