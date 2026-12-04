@@ -13,6 +13,7 @@ export function vSettings(c) {
   return `<div class="set"><div class="sect-h"><div><p class="eyebrow">${esc(S.club.name)} · club privé</p><h2 class="t2">Réglages</h2></div></div>
   <div class="panel"><div class="mem big">${av(meP, 'lg')}<div><b>${esc(meP ? meP.name : '')}</b><small class="mute">${meP && meP.nick ? `« ${esc(meP.nick)} » · ` : ''}${c.admin ? 'Admin' : 'Joueur'}</small></div><button class="icb" data-act="edit-player" data-id="${esc(c.me)}" aria-label="Modifier mon profil">${icon('edit')}</button></div>
   ${c.auth && c.auth.secured ? '' : `<label class="sim">Je suis <select data-act="set-me">${c.active().map(p => `<option value="${esc(p.id)}" ${p.id === c.me ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>`}</div>${meAccess(c)}
+  ${c.backend === 'supabase' ? pushPanel(c) : ''}
   <div class="panel"><h3 style="margin-bottom:12px">Apparence</h3>${seg([['dark', 'Carbone'], ['light', 'Clair'], ['auto', 'Auto']], c.prefs.look || 'dark', 'set-mode')}
   <p class="hint" style="margin-bottom:0">${db ? 'Tout est enregistré en ligne et partagé avec le groupe.' : 'Base en ligne indisponible : données gardées sur cet appareil.'}${c.backend === 'supabase' ? '' : ' Connexion et invitations simulées dans ce prototype.'}</p></div>
   ${c.admin ? `<button class="btn ghost wide" data-act="open-admin">${icon('lock')}Espace admin</button>` : ''}</div>`;
@@ -93,4 +94,15 @@ function aData(c) {
   ${(c.clubs || []).map(k => `<div class="mem"><span>${esc(k.name)}</span>${k.id === c.S.club.id ? '<span class="badge ok">Actuel</span>' : `<button class="btn sm" data-act="switch-club" data-id="${esc(k.id)}">Ouvrir</button>`}</div>`).join('')}
   <form class="addp" data-form="new-club"><input name="name" placeholder="Nom d’un nouveau club" maxlength="40" required aria-label="Nom du nouveau club"><button class="btn">Créer</button></form>
   <h4>Démonstration</h4><div class="acts">${confirmBtn(c.ui, 'reset', 'Réinitialiser la démo')}</div><p class="hint">Remplace toutes les données du club courant par le jeu de démonstration (15 joueurs, 8 matchs).</p>`;
+}
+
+function pushPanel(c) {
+  const st = c.push, me = c.auth && c.auth.player;
+  const body = st === 'install' ? `<p class="hint">Installe d’abord l’app : dans Safari, touche <b>Partager</b> puis <b>Sur l’écran d’accueil</b>. Ouvre ensuite FIVE26 depuis son icône et reviens ici.</p>`
+    : st === 'unsupported' ? '<p class="hint">Ce navigateur ne gère pas les notifications. Sur iPhone : ajoute l’app à l’écran d’accueil depuis Safari.</p>'
+    : st === 'denied' ? '<p class="hint">Notifications bloquées sur ce téléphone. Réactive-les dans <b>Réglages › Notifications › FIVE26</b>.</p>'
+    : !me ? '<p class="hint">Connecte-toi d’abord avec ton lien perso et ton code PIN pour recevoir tes notifications.</p>'
+    : st === 'on' ? `<p class="hint">${icon('check')} Activées : convocations, ouverture des votes, résultats.</p><div class="acts row"><button class="btn sm" data-act="push-test">Envoyer un test</button><button class="btn ghost sm" data-act="push-off">Couper</button></div>`
+    : `<p class="hint">Sois prévenu quand un five est lancé, quand les votes s’ouvrent et quand les cartes bougent.</p><button class="btn volt wide" data-act="push-on">Activer les notifications</button>`;
+  return `<div class="panel"><h3 style="margin-bottom:6px">Notifications</h3>${body}</div>`;
 }

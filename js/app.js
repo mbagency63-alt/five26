@@ -22,6 +22,7 @@ import { vTeam } from './ui/team.js';
 import { trophiesText } from './trophies.js';
 import { ranking } from './stats.js';
 import { vSettings, vAdmin } from './ui/club.js';
+import { registerSW, pushState, enablePush, disablePush, testPush } from './push.js';
 
 const VIEWS = ['five', 'moi', 'team'];
 // Anciennes adresses (5 onglets) redirigées vers la nouvelle architecture
@@ -65,7 +66,7 @@ function meId() {
   const a = active(); return (a.find(p => p.role === 'admin') || a[0] || S.players[0] || {}).id;
 }
 const isAdmin = () => (AU && AU.secured ? AU.role === 'admin' && !locked() : (pl(meId()) || {}).role === 'admin');
-const ctx = () => ({ S, D, ui, me: meId(), admin: isAdmin(), today: todayISO(), status, mode: store.mode, lastSaved: store.lastSaved, backend: store.backend, auth: AU, watchKey: ui.watchKey, prefs, clubs, pl, name, active, seen: seenSet() });
+const ctx = () => ({ S, D, ui, me: meId(), admin: isAdmin(), today: todayISO(), status, mode: store.mode, lastSaved: store.lastSaved, backend: store.backend, auth: AU, watchKey: ui.watchKey, push: ui.push, prefs, clubs, pl, name, active, seen: seenSet() });
 const curMatch = () => S.matches.find(m => m.id === ui.match);
 
 function log(msg) { S.log.unshift({ t: Date.now(), who: meId(), msg }); S.log = S.log.slice(0, 300); }
@@ -397,6 +398,12 @@ document.addEventListener('click', async e => {
     case 'secure-club': { if (!needAdmin()) return; const me = meId(); try { await store.flush(); AU = await A.claim(S.club.id, me); log(`Club sécurisé par ${name(me)}`); commit(); render(); ui.sheet = { kind: 'pin', first: true }; renderSheet(); toast('Club sécurisé. Crée ton code PIN.'); } catch (err) { authErr(err); } break; }
     case 'invite': { if (!needAdmin()) return; try { const link = await A.issue(S.club.id, id); await refreshAuth(); const url = `${location.origin}${location.pathname}#join-${link}`; ui.sheet = { kind: 'invite', id, url }; render(); } catch (err) { authErr(err); } break; }
     case 'watch-key': { if (!needAdmin()) return; try { ui.watchKey = await A.watchKey(S.club.id); render(); toast('Clé montre créée. Copie-la dans le raccourci.'); } catch (err) { authErr(err); } break; }
+    case 'push-on': { if (!AU || !AU.player) return toast('Connecte-toi d’abord avec ton lien perso et ton code PIN.');
+      t.disabled = true; try { await enablePush(S.club.id); ui.push = 'on'; haptic('success'); toast('Notifications activées. Une notification de test arrive.'); }
+      catch (err) { ui.push = await pushState(); toast(err && err.code === 'denied-perm' ? 'Refusé. Réactive-les dans Réglages › Notifications › FIVE26.' : err && err.code === 'dismissed' ? 'Pas activées.' : 'Impossible d’activer pour l’instant. Réessaie.'); }
+      render(); break; }
+    case 'push-off': try { await disablePush(); } catch { /* rien */ } ui.push = await pushState(); render(); toast('Notifications coupées sur cet appareil.'); break;
+    case 'push-test': try { const r = await testPush(S.club.id); toast(r.sent ? 'Notification envoyée.' : 'Aucun appareil abonné. Réactive les notifications.'); } catch { toast('Envoi impossible pour l’instant.'); } break;
     case 'copy-text': { const el = document.getElementById(t.dataset.k); if (!el) return; try { await navigator.clipboard.writeText(el.value || el.textContent); toast('Copié.'); } catch { if (el.select) el.select(); toast('Sélectionne et copie.'); } break; }
     case 'copy-link': { const inp = document.querySelector('.lnk-in'); if (!inp) return; try { await navigator.clipboard.writeText(inp.value); toast('Lien copié.'); } catch { inp.select(); toast('Sélectionne et copie le lien.'); } break; }
     case 'toggle-admin': { if (!needAdmin()) return; const mem = (AU.members || []).find(x => x.player === id), r = mem && mem.role === 'admin' ? 'joueur' : 'admin';
@@ -554,7 +561,7 @@ document.addEventListener('keydown', e => {
 
 /* ---------- Démarrage ---------- */
 async function boot() {
-  applyMode();
+  applyMode(); registerSW(); pushState().then(x => { ui.push = x; }).catch(() => {});
   $('#main').innerHTML = `<section class="boot"><div class="spin"></div><p class="mute">Ouverture du vestiaire…</p></section>`;
   if (store.mode === 'init') await store.connect();
   // Lien perso : #join-<jeton> → clé pour cet appareil, puis création du code PIN.
